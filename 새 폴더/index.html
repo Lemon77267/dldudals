@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>심플 계산기 — 나의 홈페이지</title>
+  <style>
+    :root{
+      --bg:#0f1724; /* dark navy */
+      --card:#0b1220;
+      --accent:#7c3aed; /* purple */
+      --btn:#152033;
+      --text:#e6eef8;
+      --muted:#9fb0c8;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{
+      background:linear-gradient(180deg,#071124 0%, #081426 100%);
+      color:var(--text);
+      display:flex;align-items:center;justify-content:center;padding:28px;
+    }
+    .container{
+      width:360px;max-width:94vw;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:16px;padding:18px;box-shadow:0 10px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03);
+    }
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+    header h1{font-size:16px;margin:0;color:var(--muted)}
+    .screen{
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      padding:12px;border-radius:12px;min-height:82px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;
+      border:1px solid rgba(255,255,255,0.03);margin-bottom:12px
+    }
+    .expression{font-size:14px;color:var(--muted);opacity:0.95;word-break:break-all}
+    .result{font-size:28px;font-weight:600;margin-top:6px}
+    .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+    button{
+      height:56px;border-radius:10px;border:0;outline:0;cursor:pointer;font-size:18px;font-weight:600;
+      background:var(--btn);color:var(--text);box-shadow:0 6px 12px rgba(2,6,23,0.6);
+    }
+    button.op{background:linear-gradient(180deg,var(--accent),#5b21b6);}
+    button.control{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted);font-weight:700}
+    button.wide{grid-column:span 2}
+    footer{display:flex;gap:8px;margin-top:12px;justify-content:space-between;align-items:center}
+    .hint{font-size:12px;color:var(--muted)}
+    .history{max-height:90px;overflow:auto;margin-top:10px;padding:8px 6px;border-radius:8px;background:rgba(255,255,255,0.012);border:1px dashed rgba(255,255,255,0.02);font-size:13px}
+    .history p{margin:6px 0;color:var(--muted)}
+    @media (max-width:420px){.container{width:320px}}
+  </style>
+</head>
+<body>
+  <main class="container" role="main">
+    <header>
+      <h1>심플 계산기</h1>
+      <div class="brand">HTML + JS</div>
+    </header>
+
+    <section class="screen" aria-live="polite">
+      <div id="expression" class="expression">0</div>
+      <div id="result" class="result">0</div>
+    </section>
+
+    <section class="keys" role="application" aria-label="계산기 키패드">
+      <button class="control" data-action="clear">C</button>
+      <button class="control" data-action="back">⌫</button>
+      <button class="control" data-action="percent">%</button>
+      <button class="op" data-value="/">÷</button>
+
+      <button data-value="7">7</button>
+      <button data-value="8">8</button>
+      <button data-value="9">9</button>
+      <button class="op" data-value="*">×</button>
+
+      <button data-value="4">4</button>
+      <button data-value="5">5</button>
+      <button data-value="6">6</button>
+      <button class="op" data-value="-">−</button>
+
+      <button data-value="1">1</button>
+      <button data-value="2">2</button>
+      <button data-value="3">3</button>
+      <button class="op" data-value="+">+</button>
+
+      <button data-value="0" class="wide">0</button>
+      <button data-value=".">.</button>
+      <button class="op" data-action="equals">=</button>
+    </section>
+
+    <div class="history" id="history" aria-label="최근 연산 기록">
+      <!-- history entries -->
+    </div>
+
+    <footer>
+      <div class="hint">키보드 지원: 숫자, +-*/ Enter=계산, Backspace=지우기</div>
+      <div class="hint">저장: index.html로 저장 후 브라우저에서 열기</div>
+    </footer>
+  </main>
+
+  <script>
+    (function(){
+      const exprEl = document.getElementById('expression');
+      const resEl = document.getElementById('result');
+      const keys = document.querySelector('.keys');
+      const historyEl = document.getElementById('history');
+
+      let expression = '';
+      let lastResult = null;
+
+      function render(){
+        exprEl.textContent = expression || '0';
+        resEl.textContent = lastResult === null ? '0' : String(lastResult);
+      }
+
+      function sanitizeForEval(s){
+        // replace special symbols
+        s = s.replace(/×/g,'*').replace(/÷/g,'/');
+        // convert percent: replace n% with (n/100)
+        s = s.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+        // keep only allowed characters (digits, operators, parentheses, dot, spaces)
+        s = s.replace(/[^0-9+\-*/(). ]/g, '');
+        return s;
+      }
+
+      function calculate(){
+        if(!expression) return;
+        try{
+          const sanitized = sanitizeForEval(expression);
+          // evaluate safely using Function constructor
+          const value = Function('return ' + sanitized)();
+          if(typeof value === 'number' && isFinite(value)){
+            lastResult = Math.round((value + Number.EPSILON) * 100000000) / 100000000; // limit precision
+            pushHistory(expression + ' = ' + lastResult);
+            expression = String(lastResult);
+            render();
+          } else {
+            throw new Error('Invalid result');
+          }
+        }catch(e){
+          lastResult = 'Error';
+          render();
+        }
+      }
+
+      function pushHistory(text){
+        const p = document.createElement('p'); p.textContent = text;
+        historyEl.prepend(p);
+        // keep at most 10 entries
+        while(historyEl.children.length > 10) historyEl.removeChild(historyEl.lastChild);
+      }
+
+      keys.addEventListener('click', e => {
+        const btn = e.target.closest('button'); if(!btn) return;
+        const v = btn.getAttribute('data-value');
+        const action = btn.getAttribute('data-action');
+
+        if(action === 'clear'){
+          expression = '';
+          lastResult = null;
+          render(); return;
+        }
+        if(action === 'back'){
+          expression = expression.slice(0,-1);
+          render(); return;
+        }
+        if(action === 'percent'){
+          expression += '%'; render(); return;
+        }
+        if(action === 'equals'){
+          calculate(); return;
+        }
+        if(v){
+          // prevent two operators in a row (simple handling)
+          const isOp = /[+\-*/]/.test(v);
+          if(isOp){
+            if(expression === '' && v !== '-') return; // don't start with operator except minus
+            if(/[+\-*/]$/.test(expression)){
+              expression = expression.slice(0,-1) + v; render(); return;
+            }
+          }
+          expression += v; render();
+        }
+      });
+
+      // keyboard support
+      window.addEventListener('keydown', e => {
+        if(e.key >= '0' && e.key <= '9') { expression += e.key; render(); return; }
+        if(['+','-','*','/','(',')','.'].includes(e.key)){ expression += e.key; render(); return; }
+        if(e.key === 'Enter'){ e.preventDefault(); calculate(); return; }
+        if(e.key === 'Backspace'){ expression = expression.slice(0,-1); render(); return; }
+        if(e.key === 'Escape'){ expression = ''; lastResult = null; render(); return; }
+        if(e.key === '%'){ expression += '%'; render(); return; }
+      });
+
+      // initial render
+      render();
+
+    })();
+  </script>
+</body>
+</html>
